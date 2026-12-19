@@ -34,6 +34,8 @@ struct FftState {
   size_t input_size;
   void *scratch;
   size_t scratch_size;
+  // Non-zero when FftCompute() runs the ESP-DSP assembly FFT (ESP32-S3) instead of kissfft.
+  int use_esp_dsp;
 };
 
 void FftCompute(struct FftState *state, const int16_t *input, int input_scale_shift);

@@ -23,20 +23,45 @@ limitations under the License.
 
 #include "kiss_fftr.h"
 
+#ifdef ESP_MSF_USE_ESP_DSP
+#include <esp_heap_caps.h>
+#include "dsps_fft2r.h"
+#endif
+
 int FftPopulateState(struct FftState *state, size_t input_size)
 {
   state->input_size = input_size;
+  state->use_esp_dsp = 0;
+  state->input = NULL;
   state->fft_size = 1;
   while (state->fft_size < state->input_size)
   {
     state->fft_size <<= 1;
   }
 
-#ifdef USE_ESP32
-  state->input =
-      heap_caps_malloc(state->fft_size * sizeof(*state->input), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if (state->input == NULL)
+#ifdef ESP_MSF_USE_ESP_DSP
+  // The ESP-DSP assembly FFT needs a 16-byte aligned, internal-RAM buffer and a shared twiddle table. The table
+  // holds fft_size/2 complex entries and is shared with any other ESP-DSP sc16 user; if it already exists and is
+  // too small, fall back to kissfft.
+  {
+    esp_err_t err = dsps_fft2r_init_sc16(NULL, (int) state->fft_size);
+    if ((err == ESP_OK || err == ESP_ERR_DSP_REINITIALIZED) && dsps_fft_w_table_sc16_size >= (int) state->fft_size / 2)
+    {
+      state->input = heap_caps_aligned_alloc(16, state->fft_size * sizeof(*state->input),
+                                             MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+      state->use_esp_dsp = state->input != NULL;
+    }
+  }
 #endif
+
+#ifdef USE_ESP32
+  if (state->input == NULL)
+  {
+    state->input =
+        heap_caps_malloc(state->fft_size * sizeof(*state->input), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  }
+#endif
+  if (state->input == NULL)
   {
     state->input = malloc(state->fft_size * sizeof(*state->input));
   }
