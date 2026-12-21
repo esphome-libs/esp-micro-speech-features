@@ -73,20 +73,22 @@ kiss_fftr_cfg kiss_fftr_alloc(int nfft, int inverse_fft, void *mem, size_t *lenm
 }
 
 void kiss_fftr(kiss_fftr_cfg st, const kiss_fft_scalar *timedata, kiss_fft_cpx *freqdata) {
-  /* input buffer timedata is stored row-wise */
-  int k, ncfft;
-  kiss_fft_cpx fpnk, fpk, f1k, f2k, tw, tdc;
-
   if (st->substate->inverse) {
     /* fprintf(stderr,"kiss fft usage error: improper alloc\n"); */
     return; /* exit(1); */
   }
 
-  ncfft = st->substate->nfft;
-
   /*perform the parallel fft of two real signals packed in real,imag*/
   kiss_fft(st->substate, (const kiss_fft_cpx *) timedata, st->tmpbuf);
-  /* The real part of the DC element of the frequency spectrum in st->tmpbuf
+  kiss_fftr_split(st, st->tmpbuf, freqdata);
+}
+
+void kiss_fftr_split(kiss_fftr_cfg st, const kiss_fft_cpx *tmpbuf, kiss_fft_cpx *freqdata) {
+  int k, ncfft;
+  kiss_fft_cpx fpnk, fpk, f1k, f2k, tw, tdc;
+
+  ncfft = st->substate->nfft;
+  /* The real part of the DC element of the frequency spectrum in tmpbuf
    * contains the sum of the even-numbered elements of the input time sequence
    * The imag part is the sum of the odd-numbered elements
    *
@@ -96,8 +98,8 @@ void kiss_fftr(kiss_fftr_cfg st, const kiss_fft_scalar *timedata, kiss_fft_cpx *
    *      yielding Nyquist bin of input time sequence
    */
 
-  tdc.r = st->tmpbuf[0].r;
-  tdc.i = st->tmpbuf[0].i;
+  tdc.r = tmpbuf[0].r;
+  tdc.i = tmpbuf[0].i;
   C_FIXDIV(tdc, 2);
   CHECK_OVERFLOW_OP(tdc.r, +, tdc.i);
   CHECK_OVERFLOW_OP(tdc.r, -, tdc.i);
@@ -110,9 +112,9 @@ void kiss_fftr(kiss_fftr_cfg st, const kiss_fft_scalar *timedata, kiss_fft_cpx *
 #endif
 
   for (k = 1; k <= ncfft / 2; ++k) {
-    fpk = st->tmpbuf[k];
-    fpnk.r = st->tmpbuf[ncfft - k].r;
-    fpnk.i = -st->tmpbuf[ncfft - k].i;
+    fpk = tmpbuf[k];
+    fpnk.r = tmpbuf[ncfft - k].r;
+    fpnk.i = -tmpbuf[ncfft - k].i;
     C_FIXDIV(fpk, 2);
     C_FIXDIV(fpnk, 2);
 

@@ -17,6 +17,10 @@ limitations under the License.
 
 #include "kiss_fftr.h"
 
+#ifdef ESP_MSF_USE_ESP_DSP
+#include "dsps_fft2r.h"
+#endif
+
 void FftCompute(struct FftState *state, const int16_t *input, int input_scale_shift) {
   const size_t input_size = state->input_size;
   const size_t fft_size = state->fft_size;
@@ -31,6 +35,18 @@ void FftCompute(struct FftState *state, const int16_t *input, int input_scale_sh
   for (; i < fft_size; ++i) {
     fft_input[i] = 0;
   }
+
+#ifdef ESP_MSF_USE_ESP_DSP
+  if (state->use_esp_dsp) {
+    // Same algorithm as kiss_fftr(): an fft_size/2-point complex FFT of the packed real signal followed by a split
+    // step. Only the complex FFT moves to the ESP-DSP assembly (fixed-point, scaled by 1/N like kissfft); the split
+    // reuses kissfft's twiddles and rounding so the output stays the same.
+    dsps_fft2r_sc16(fft_input, (int) (fft_size / 2));
+    dsps_bit_rev_sc16_ansi(fft_input, (int) (fft_size / 2));
+    kiss_fftr_split((kiss_fftr_cfg) (state->scratch), (const kiss_fft_cpx *) fft_input, (kiss_fft_cpx *) (state->output));
+    return;
+  }
+#endif
 
   // Apply the FFT.
   kiss_fftr((kiss_fftr_cfg) (state->scratch), state->input, (kiss_fft_cpx *) (state->output));

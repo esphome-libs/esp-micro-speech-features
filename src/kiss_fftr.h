@@ -29,6 +29,13 @@ void kiss_fftr(kiss_fftr_cfg cfg, const kiss_fft_scalar *timedata, kiss_fft_cpx 
  output freqdata has nfft/2+1 complex points
 */
 
+/*
+ Second half of kiss_fftr(): turns the nfft/2-point complex FFT of the packed
+ real signal (natural order, same scaling as kiss_fft) into the nfft/2+1 point
+ real-signal spectrum. Lets another FFT engine replace the first half.
+*/
+void kiss_fftr_split(kiss_fftr_cfg cfg, const kiss_fft_cpx *packed_fft, kiss_fft_cpx *freqdata);
+
 void kiss_fftri(kiss_fftr_cfg cfg, const kiss_fft_cpx *freqdata, kiss_fft_scalar *timedata);
 /*
  input freqdata has  nfft/2+1 complex points
